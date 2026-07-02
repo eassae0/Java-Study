@@ -4,12 +4,13 @@ import java.util.concurrent.*;
 
 public class MyRace {
     public static void main(String[] args) {
-        ExecutorService tunnel = Executors.newFixedThreadPool(3);
-        CountDownLatch prepared = new CountDownLatch(10);
-        CountDownLatch finished = new CountDownLatch(10);
-        long[] time = new long[10];
-        
-        for (int i = 0; i < 10; i++) {
+        int numberOfRiders = 3;
+        Semaphore tunnel = new Semaphore(3, true);
+        CountDownLatch prepared = new CountDownLatch(numberOfRiders);
+        CountDownLatch finished = new CountDownLatch(numberOfRiders);
+        long[] time = new long[numberOfRiders];
+
+        for (int i = 0; i < numberOfRiders; i++) {
             final int number = i;
             new Thread(() -> {
                 long timeForPreparing = (long) (Math.random() * 5000 + 2000);
@@ -25,50 +26,40 @@ public class MyRace {
                 }
 
                 long timeRoadFirst = (long) (Math.random() * 1000 + 1000);
-                time[number] += timeRoadFirst;
                 System.out.println(number + " start first road");
+                long startTime = System.currentTimeMillis();
+
                 try {
                     Thread.sleep(timeRoadFirst);
-                    System.out.println(number + " finish first road");
                 } catch (InterruptedException e) {
                     throw new RuntimeException(e);
                 }
+                System.out.println(number + " finish first road");
 
 
                 long timeTunnel = (long) (Math.random() * 1000 + 1000);
-                time[number] += timeTunnel;
-
-                CountDownLatch countDownLatch = new CountDownLatch(1);
-                tunnel.execute(new Runnable() {
-                    @Override
-                    public void run() {
-                        System.out.println(number + " start tunnel");
-                        try {
-                            Thread.sleep(timeTunnel);
-                        } catch (InterruptedException e) {
-                            throw new RuntimeException(e);
-                        }
-                        System.out.println(number + " finish tunnel");
-                        countDownLatch.countDown();
-                    }
-                });
                 try {
-                    countDownLatch.await();
+                    tunnel.acquire();
+                    try {
+                        System.out.println(number + " start tunnel");
+                        Thread.sleep(timeTunnel);
+                        System.out.println(number + " finish tunnel");
+                    } finally {
+                        tunnel.release();
+                    }
                 } catch (InterruptedException e) {
                     throw new RuntimeException(e);
                 }
 
-
                 long timeRoadSecond = (long) (Math.random() * 1000 + 1000);
-                time[number] += timeRoadSecond;
                 System.out.println(number + " start second road");
                 try {
                     Thread.sleep(timeRoadSecond);
-                    System.out.println(number + " finish second road");
-
                 } catch (InterruptedException e) {
                     throw new RuntimeException(e);
                 }
+                time[number] += System.currentTimeMillis() - startTime;
+                System.out.println(number + " finish second road");
                 finished.countDown();
             }).start();
         }
@@ -78,20 +69,17 @@ public class MyRace {
         } catch (InterruptedException e) {
             throw new RuntimeException(e);
         }
-        tunnel.shutdown();
 
         int indexFirst = 0;
-        long timeFirst = time[indexFirst];
-        for (int i = 1; i < 10; i++) {
-            if (time[i] < timeFirst) {
-                timeFirst = time[i];
+        for (int i = 1; i < numberOfRiders; i++) {
+            if (time[i] < time[indexFirst]) {
                 indexFirst = i;
             }
         }
-        System.out.println("Winner " + indexFirst + " : " + timeFirst);
-        System.out.println("Table racers: ");
-        for (int i = 0; i < 10; i++) {
+        System.out.println("\nWINNER " + indexFirst + " : " + time[indexFirst]);
+        System.out.println("\n=== TOTAL TABLE ===");
+        for (int i = 0; i < numberOfRiders; i++) {
             System.out.println(i + ". " + time[i]);
-        };
+        }
     }
 }
